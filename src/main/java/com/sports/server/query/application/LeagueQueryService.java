@@ -248,6 +248,9 @@ public class LeagueQueryService {
     }
 
     public List<TopScorerResponse> findTop20ScorersByLeagueId(Long leagueId) {
+        if (isLeagueNotAlive(leagueId)) {
+            return Collections.emptyList();
+        }
         List<LeagueTopScorer> topScorers = leagueTopScorerRepository.findByLeagueId(leagueId);
         List<Long> teamIds = topScorers.stream()
                 .map(LeagueTopScorer::getTeamId)
@@ -264,6 +267,9 @@ public class LeagueQueryService {
     }
 
     public List<TopAssistResponse> findTop20AssistsByLeagueId(Long leagueId) {
+        if (isLeagueNotAlive(leagueId)) {
+            return Collections.emptyList();
+        }
         List<PlayerAssistCountWithRank> topAssists = playerInfoProvider.getLeagueTopAssists(leagueId, 20);
         List<Long> playerIds = topAssists.stream().map(PlayerAssistCountWithRank::playerId).toList();
         Map<Long, Long> teamIdByPlayerId = playerInfoProvider.getLeagueAssistTeamIds(leagueId, playerIds);
@@ -275,6 +281,11 @@ public class LeagueQueryService {
         return topAssists.stream()
                 .map(assist -> TopAssistResponse.of(assist, teamById.get(teamIdByPlayerId.get(assist.playerId()))))
                 .toList();
+    }
+
+    // 삭제된 대회는 @SQLRestriction 으로 조회되지 않는다
+    private boolean isLeagueNotAlive(Long leagueId) {
+        return leagueQueryRepository.findById(leagueId).isEmpty();
     }
 
     public List<TopScorerResponse> findTopScorersByYear(Integer year, Long organizationId, SportType sportType, Integer limit) {

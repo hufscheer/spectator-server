@@ -212,6 +212,24 @@ class LeagueTopAssistQueryTest extends ServiceTest {
         assertThat(assist.logoImageUrl()).isNull();
     }
 
+    @Test
+    void 삭제된_대회는_빈_목록이_나온다() {
+        // given
+        endGame(GAME_1);
+        assertThat(leagueQueryService.findTop20AssistsByLeagueId(LEAGUE_ID)).isNotEmpty();
+
+        // when
+        jdbcTemplate.update("UPDATE leagues SET is_deleted = 1 WHERE id = ?", LEAGUE_ID);
+
+        // then
+        assertThat(leagueQueryService.findTop20AssistsByLeagueId(LEAGUE_ID)).isEmpty();
+    }
+
+    @Test
+    void 없는_대회는_빈_목록이_나온다() {
+        assertThat(leagueQueryService.findTop20AssistsByLeagueId(999L)).isEmpty();
+    }
+
     private void endGame(Long gameId) {
         timelineService.register(manager, gameId, new TimelineRequest.RegisterProgress(
                 90, SportType.SOCCER, SoccerQuarter.SECOND_HALF.name(), GameProgressType.GAME_END));
