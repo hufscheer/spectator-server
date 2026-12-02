@@ -181,6 +181,21 @@ class TeamRecordQueryServiceTest extends ServiceTest {
         }
 
         @Test
+        void 도움왕도_동점이면_이름_가나다순으로_한_명만_준다() {
+            // 가나다가 경기4 에서 도움 3개를 더해 박영희(3)와 같아진다
+            for (int minute = 30; minute <= 50; minute += 10) {
+                jdbcTemplate.update("INSERT INTO timelines (type, game_id, recorded_quarter, recorded_at, scorer_id, "
+                        + "assist_lineup_player_id, score, game_team1_id, snapshot_score1, game_team2_id, snapshot_score2) "
+                        + "VALUES ('SCORE', 4, 'SECOND_HALF', ?, 9, 7, 1, 7, 1, 8, 1)", minute);
+            }
+
+            TeamRecordResponse.TopAssister topAssister = teamRecordQueryService.getTeamRecordDetail(TEAM_A)
+                    .topAssister();
+
+            assertThat(topAssister).isEqualTo(new TeamRecordResponse.TopAssister(2L, "가나다", 3));
+        }
+
+        @Test
         void 기록이_없으면_null_이다() {
             TeamRecordDetailResponse teamB = teamRecordQueryService.getTeamRecordDetail(TEAM_B);
             TeamRecordDetailResponse teamF = teamRecordQueryService.getTeamRecordDetail(TEAM_F);
