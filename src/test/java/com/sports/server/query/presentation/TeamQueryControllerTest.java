@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get;
 
+import com.sports.server.command.game.domain.GameResult;
 import com.sports.server.command.league.domain.SportType;
 import com.sports.server.query.dto.response.*;
 import com.sports.server.query.dto.response.QuarterResponse;
@@ -299,6 +300,166 @@ public class TeamQueryControllerTest extends DocumentationTest {
                         )
                 )
         );
+    }
+
+    @Test
+    void 팀_기록_목록을_조회한다() throws Exception {
+        // given
+        List<TeamRecordResponse> response = List.of(
+                new TeamRecordResponse(1L, "정치외교학과 PSD", "s3:logoImageUrl1", "사회과학대학", "SOCCER",
+                        new TeamRecordResponse.Record(6, 4, 1, 1, 13, 11, 5, 6),
+                        List.of(
+                                new TeamRecordResponse.RecentResult(31L, GameResult.WIN),
+                                new TeamRecordResponse.RecentResult(28L, GameResult.DRAW),
+                                new TeamRecordResponse.RecentResult(25L, GameResult.LOSE)
+                        ),
+                        new TeamRecordResponse.TopScorer(101L, "양선수", 5),
+                        new TeamRecordResponse.TopAssister(102L, "김선수", 3)),
+                new TeamRecordResponse(2L, "국제통상학과 무역풍", "s3:logoImageUrl2", "사회과학대학", "BASKETBALL",
+                        new TeamRecordResponse.Record(0, 0, 0, 0, null, 0, 0, 0),
+                        List.of(),
+                        null,
+                        null)
+        );
+
+        given(teamRecordQueryService.getTeamRecords(any(), nullable(SportType.class), nullable(Long.class)))
+                .willReturn(response);
+
+        // when
+        ResultActions result = mockMvc.perform(get("/teams/records")
+                .param("units", "사회과학대학")
+                .contentType(MediaType.APPLICATION_JSON));
+
+        // then
+        result.andExpect(status().isOk())
+                .andDo(restDocsHandler.document(
+                        queryParameters(
+                                parameterWithName("units").description("필터링할 소속 리스트 (영어대학, 서양어대학, 아시아언어문화대학," +
+                                        " 중국학대학, 일본어대학, 사회과학대학, 상경대학, 경영대학, 사범대학, AI융합대학, 국제학부, LD/LT학부," +
+                                        " KFL학부, 자유전공학부, 기타)").optional(),
+                                parameterWithName("sportType").description("종목 필터 (SOCCER, BASKETBALL)").optional(),
+                                parameterWithName("organizationId").description("조직 ID 필터 (학교 등)").optional()
+                        ),
+                        responseFields(
+                                getTeamRecordFields("[].")
+                        )
+                ));
+    }
+
+    @Test
+    void 팀_기록_상세를_조회한다() throws Exception {
+        // given
+        Long teamId = 1L;
+        TeamRecordDetailResponse response = new TeamRecordDetailResponse(
+                1L, "정치외교학과 PSD", "s3:logoImageUrl1", "사회과학대학", "SOCCER",
+                new TeamRecordResponse.Record(2, 1, 1, 0, 4, 4, 2, 2),
+                List.of(
+                        new TeamRecordResponse.RecentResult(31L, GameResult.WIN),
+                        new TeamRecordResponse.RecentResult(28L, GameResult.DRAW)
+                ),
+                new TeamRecordResponse.TopScorer(101L, "양선수", 3),
+                new TeamRecordResponse.TopAssister(102L, "김선수", 2),
+                List.of(
+                        new TeamRecordDetailResponse.GameRecord(35L, "혁명 대전 결승", LocalDateTime.of(2025, 9, 20, 19, 30, 0),
+                                "SCHEDULED", 1L, "혁명 대전", null, 0, 0,
+                                new TeamRecordDetailResponse.Opponent(2L, "국제통상학과 무역풍", "s3:logoImageUrl2", 0, 0)),
+                        new TeamRecordDetailResponse.GameRecord(31L, "혁명 대전 4강", LocalDateTime.of(2025, 9, 13, 14, 0, 0),
+                                "FINISHED", 1L, "혁명 대전", GameResult.WIN, 3, 0,
+                                new TeamRecordDetailResponse.Opponent(3L, "LD학부", "s3:logoImageUrl3", 1, 0)),
+                        new TeamRecordDetailResponse.GameRecord(28L, "혁명 대전 조별리그", LocalDateTime.of(2025, 9, 6, 14, 0, 0),
+                                "FINISHED", 1L, "혁명 대전", GameResult.DRAW, 1, 0,
+                                new TeamRecordDetailResponse.Opponent(4L, "영어영문학과", "s3:logoImageUrl4", 1, 0))
+                ),
+                List.of(
+                        new TeamRecordDetailResponse.PlayerRecord(101L, 1001L, "양선수", 7, 3, 1),
+                        new TeamRecordDetailResponse.PlayerRecord(102L, 1002L, "김선수", 11, 1, 2),
+                        new TeamRecordDetailResponse.PlayerRecord(103L, 1003L, "박선수", null, 0, 0)
+                )
+        );
+
+        given(teamRecordQueryService.getTeamRecordDetail(teamId)).willReturn(response);
+
+        // when
+        ResultActions result = mockMvc.perform(get("/teams/{teamId}/records", teamId)
+                .contentType(MediaType.APPLICATION_JSON));
+
+        // then
+        result.andExpect(status().isOk())
+                .andDo(restDocsHandler.document(
+                        pathParameters(
+                                parameterWithName("teamId").description("팀 ID")
+                        ),
+                        responseFields(
+                                combineFields(
+                                        getTeamRecordFields(""),
+                                        fieldWithPath("games").type(JsonFieldType.ARRAY)
+                                                .description("그 팀의 전체 경기. 예정, 진행 중인 경기도 포함하고 시작 시각 최신순이다. 삭제된 대회의 경기는 빠진다"),
+                                        fieldWithPath("games[].gameId").type(JsonFieldType.NUMBER).description("경기 ID"),
+                                        fieldWithPath("games[].gameName").type(JsonFieldType.STRING).description("경기 이름"),
+                                        fieldWithPath("games[].startTime").type(JsonFieldType.STRING).description("경기 시작 시각"),
+                                        fieldWithPath("games[].state").type(JsonFieldType.STRING).description("경기 상태 (SCHEDULED, PLAYING, FINISHED)"),
+                                        fieldWithPath("games[].leagueId").type(JsonFieldType.NUMBER).description("경기가 속한 대회 ID"),
+                                        fieldWithPath("games[].leagueName").type(JsonFieldType.STRING).description("경기가 속한 대회 이름"),
+                                        fieldWithPath("games[].result").type(JsonFieldType.STRING)
+                                                .description("이 팀 기준 결과 (WIN, DRAW, LOSE). 종료되어 결과가 정해진 경기만 채우고, 예정이거나 진행 중이면 null").optional(),
+                                        fieldWithPath("games[].score").type(JsonFieldType.NUMBER).description("이 팀의 정규 점수"),
+                                        fieldWithPath("games[].pkScore").type(JsonFieldType.NUMBER).description("이 팀의 승부차기 점수"),
+                                        fieldWithPath("games[].opponent").type(JsonFieldType.OBJECT)
+                                                .description("상대 팀 정보. 상대 팀 정보가 없는 경기는 null").optional(),
+                                        fieldWithPath("games[].opponent.teamId").type(JsonFieldType.NUMBER).description("상대 팀 ID"),
+                                        fieldWithPath("games[].opponent.name").type(JsonFieldType.STRING)
+                                                .description("상대 팀 이름. 상대 팀이 삭제돼도 나온다. 팀 정보를 찾지 못하면 null").optional(),
+                                        fieldWithPath("games[].opponent.logoImageUrl").type(JsonFieldType.STRING)
+                                                .description("상대 팀 로고 이미지 URL. 상대 팀이 삭제돼도 나온다. 없으면 null").optional(),
+                                        fieldWithPath("games[].opponent.score").type(JsonFieldType.NUMBER).description("상대 팀의 정규 점수"),
+                                        fieldWithPath("games[].opponent.pkScore").type(JsonFieldType.NUMBER).description("상대 팀의 승부차기 점수"),
+                                        fieldWithPath("players").type(JsonFieldType.ARRAY)
+                                                .description("현재 소속 선수. 등번호 오름차순이고 등번호가 없으면 뒤, 같으면 이름순이다"),
+                                        fieldWithPath("players[].playerId").type(JsonFieldType.NUMBER).description("선수 ID"),
+                                        fieldWithPath("players[].teamPlayerId").type(JsonFieldType.NUMBER).description("팀선수 ID"),
+                                        fieldWithPath("players[].name").type(JsonFieldType.STRING).description("선수 이름"),
+                                        fieldWithPath("players[].jerseyNumber").type(JsonFieldType.NUMBER).description("선수 등번호. 없으면 null").optional(),
+                                        fieldWithPath("players[].goalCount").type(JsonFieldType.NUMBER)
+                                                .description("그 팀으로 뛴 종료 경기 기준 득점 수. 농구는 득점한 점수의 합"),
+                                        fieldWithPath("players[].assistCount").type(JsonFieldType.NUMBER).description("그 팀으로 뛴 종료 경기 기준 도움 수")
+                                )
+                        )
+                ));
+    }
+
+    private FieldDescriptor[] getTeamRecordFields(String prefix) {
+        return new FieldDescriptor[]{
+                fieldWithPath(prefix + "teamId").type(JsonFieldType.NUMBER).description("팀 ID"),
+                fieldWithPath(prefix + "name").type(JsonFieldType.STRING).description("팀 이름"),
+                fieldWithPath(prefix + "logoImageUrl").type(JsonFieldType.STRING).description("팀 로고 이미지 URL"),
+                fieldWithPath(prefix + "unit").type(JsonFieldType.STRING).description("팀의 소속 단위"),
+                fieldWithPath(prefix + "sportType").type(JsonFieldType.STRING).description("팀의 종목 (SOCCER, BASKETBALL)"),
+                fieldWithPath(prefix + "record").type(JsonFieldType.OBJECT)
+                        .description("전적. 종료되어 결과가 정해진 경기만 집계하고, 대회 구분 없이 합산하며, 삭제된 대회의 경기는 뺀다"),
+                fieldWithPath(prefix + "record.gameCount").type(JsonFieldType.NUMBER).description("집계된 경기 수"),
+                fieldWithPath(prefix + "record.winCount").type(JsonFieldType.NUMBER).description("승 수"),
+                fieldWithPath(prefix + "record.drawCount").type(JsonFieldType.NUMBER).description("무 수"),
+                fieldWithPath(prefix + "record.loseCount").type(JsonFieldType.NUMBER).description("패 수"),
+                fieldWithPath(prefix + "record.points").type(JsonFieldType.NUMBER)
+                        .description("승점(승 3, 무 1, 패 0). 축구만 계산하고 농구는 null").optional(),
+                fieldWithPath(prefix + "record.goalsFor").type(JsonFieldType.NUMBER).description("득점 합. 정규 점수만 세고 승부차기는 제외한다"),
+                fieldWithPath(prefix + "record.goalsAgainst").type(JsonFieldType.NUMBER).description("실점 합. 정규 점수만 세고 승부차기는 제외한다"),
+                fieldWithPath(prefix + "record.goalDifference").type(JsonFieldType.NUMBER).description("득실차(득점 합 - 실점 합)"),
+                fieldWithPath(prefix + "recentResults").type(JsonFieldType.ARRAY)
+                        .description("최근 결과. 종료된 경기를 최신순으로 최대 5개"),
+                fieldWithPath(prefix + "recentResults[].gameId").type(JsonFieldType.NUMBER).description("경기 ID"),
+                fieldWithPath(prefix + "recentResults[].result").type(JsonFieldType.STRING).description("이 팀 기준 결과 (WIN, DRAW, LOSE)"),
+                fieldWithPath(prefix + "topScorer").type(JsonFieldType.OBJECT)
+                        .description("팀 내 최다 득점 선수. 그 팀 라인업으로 뛴 기록이라 과거 소속 선수도 포함한다. 동점이면 이름 가나다순 한 명. 기록이 없으면 null").optional(),
+                fieldWithPath(prefix + "topScorer.playerId").type(JsonFieldType.NUMBER).description("선수 ID").optional(),
+                fieldWithPath(prefix + "topScorer.playerName").type(JsonFieldType.STRING).description("선수 이름").optional(),
+                fieldWithPath(prefix + "topScorer.goalCount").type(JsonFieldType.NUMBER).description("득점 수. 농구는 득점한 점수의 합").optional(),
+                fieldWithPath(prefix + "topAssister").type(JsonFieldType.OBJECT)
+                        .description("팀 내 최다 도움 선수. 그 팀 라인업으로 뛴 기록이라 과거 소속 선수도 포함한다. 동점이면 이름 가나다순 한 명. 기록이 없으면 null").optional(),
+                fieldWithPath(prefix + "topAssister.playerId").type(JsonFieldType.NUMBER).description("선수 ID").optional(),
+                fieldWithPath(prefix + "topAssister.playerName").type(JsonFieldType.STRING).description("선수 이름").optional(),
+                fieldWithPath(prefix + "topAssister.assistCount").type(JsonFieldType.NUMBER).description("도움 수").optional()
+        };
     }
 
     private FieldDescriptor[] getTeamResponseFields(String prefix) {

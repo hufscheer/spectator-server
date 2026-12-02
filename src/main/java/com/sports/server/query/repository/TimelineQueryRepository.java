@@ -8,6 +8,7 @@ import com.sports.server.command.timeline.domain.Timeline;
 import com.sports.server.query.dto.PlayerAssistCountWithRank;
 import com.sports.server.query.dto.PlayerTeamAssistCount;
 import com.sports.server.query.dto.PlayerTeamGoalCount;
+import com.sports.server.query.dto.TeamPlayerStatCount;
 import com.sports.server.query.dto.TeamTopScorerResult;
 import java.util.List;
 
@@ -121,5 +122,33 @@ public interface TimelineQueryRepository extends Repository<Timeline, Long> {
             "GROUP BY ap.player.id, fk(ap.gameTeam.team)")
     List<PlayerTeamAssistCount> countLeagueAssistsByPlayerAndTeam(@Param("leagueId") Long leagueId,
                                                                   @Param("playerIds") List<Long> playerIds);
+
+    // 팀 기록: 종료된 경기에서 그 팀 라인업으로 기록한 득점(농구는 점수 합). 자책골과 승부차기는 다른 타임라인이라 빠진다
+    @Query("SELECT new com.sports.server.query.dto.TeamPlayerStatCount(" +
+            "       cast(fk(sc.gameTeam.team) as long), p.id, p.name, SUM(st.score)) " +
+            "FROM ScoreTimeline st " +
+            "JOIN st.scorer sc " +
+            "JOIN sc.player p " +
+            "JOIN st.game g " +
+            "JOIN g.league l " +
+            "WHERE fk(sc.gameTeam.team) IN :teamIds " +
+            "AND g.state = com.sports.server.command.game.domain.GameState.FINISHED " +
+            "AND l.isDeleted = false " +
+            "GROUP BY fk(sc.gameTeam.team), p.id, p.name")
+    List<TeamPlayerStatCount> countFinishedGoalsByTeamAndPlayer(@Param("teamIds") List<Long> teamIds);
+
+    // 팀 기록: 종료된 경기에서 그 팀 라인업으로 기록한 도움. 득점 1건당 도움 1이다
+    @Query("SELECT new com.sports.server.query.dto.TeamPlayerStatCount(" +
+            "       cast(fk(ap.gameTeam.team) as long), p.id, p.name, COUNT(st.id)) " +
+            "FROM ScoreTimeline st " +
+            "JOIN st.assistLineupPlayer ap " +
+            "JOIN ap.player p " +
+            "JOIN st.game g " +
+            "JOIN g.league l " +
+            "WHERE fk(ap.gameTeam.team) IN :teamIds " +
+            "AND g.state = com.sports.server.command.game.domain.GameState.FINISHED " +
+            "AND l.isDeleted = false " +
+            "GROUP BY fk(ap.gameTeam.team), p.id, p.name")
+    List<TeamPlayerStatCount> countFinishedAssistsByTeamAndPlayer(@Param("teamIds") List<Long> teamIds);
 
 }
