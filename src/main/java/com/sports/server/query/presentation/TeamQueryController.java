@@ -3,6 +3,7 @@ package com.sports.server.query.presentation;
 import com.sports.server.command.league.domain.SportType;
 import com.sports.server.query.application.GameQueryService;
 import com.sports.server.query.application.TeamQueryService;
+import com.sports.server.query.application.TeamRecordQueryService;
 import com.sports.server.query.dto.response.*;
 import com.sports.server.command.member.domain.Member;
 import com.sports.server.query.support.StudentNumberDisclosure;
@@ -20,6 +21,7 @@ import java.util.Optional;
 public class TeamQueryController {
 
     private final TeamQueryService teamQueryService;
+    private final TeamRecordQueryService teamRecordQueryService;
     private final GameQueryService gameQueryService;
     private final StudentNumberDisclosurePolicy disclosurePolicy;
 
@@ -65,5 +67,18 @@ public class TeamQueryController {
             @RequestParam(required = false) final SportType sportType,
             @RequestParam(required = false) final Long organizationId) {
         return ResponseEntity.ok(teamQueryService.getAllTeamsSummary(units, sportType, organizationId));
+    }
+
+    @GetMapping("/records")
+    public ResponseEntity<List<TeamRecordResponse>> getTeamRecords(
+            @RequestParam(required = false) final List<String> units,
+            @RequestParam(required = false) final SportType sportType,
+            @RequestParam(required = false) final Long organizationId) {
+        return ResponseEntity.ok(teamRecordQueryService.getTeamRecords(units, sportType, organizationId));
+    }
+
+    @GetMapping("/{teamId}/records")
+    public ResponseEntity<TeamRecordDetailResponse> getTeamRecordDetail(@PathVariable final Long teamId) {
+        return ResponseEntity.ok(teamRecordQueryService.getTeamRecordDetail(teamId));
     }
 }
