@@ -488,6 +488,8 @@ operation::team-controller-test/팀을_삭제한다[snippets='http-request,reque
 
 === 팀 수정
 
+`teamPlayers` 에 이미 팀에 있는 선수의 등번호가 오면, 그 선수가 이 팀으로 들어가 있는 예정(`SCHEDULED`) 경기의 라인업 등번호도 같은 값으로 맞춘다. 진행 중이거나 끝난 경기의 라인업 등번호는 바꾸지 않는다.
+
 operation::team-controller-test/팀_정보를_선수목록과_함께_수정한다[snippets='http-request,request-cookies,path-parameters,request-fields,http-response']
 
 === 팀 로고 이미지 삭제

@@ -286,6 +286,46 @@ public class TeamServiceTest extends ServiceTest {
             assertThat(updatedPlayer.get().getJerseyNumber()).isEqualTo(99);
         }
 
+        @Nested
+        @Sql({"/team-fixture.sql", "/team-lineup-jersey-fixture.sql"})
+        @DisplayName("선수 등번호를 바꾸면")
+        class 등번호_변경 {
+
+            private Integer lineupJerseyNumber(long lineupPlayerId) {
+                return jdbcTemplate.queryForObject(
+                        "SELECT jersey_number FROM lineup_players WHERE id = ?", Integer.class, lineupPlayerId);
+            }
+
+            private void 선수_3의_등번호를_99로_바꾼다() {
+                doNothing().when(s3Service).doesFileExist(anyString());
+                teamService.update(manager, new TeamRequest.Update(null, null, null, null,
+                        List.of(new TeamRequest.TeamPlayerRegister(3L, 99))), 1L);
+            }
+
+            @Test
+            void 예정_경기의_라인업_번호가_따라간다() {
+                선수_3의_등번호를_99로_바꾼다();
+
+                assertThat(lineupJerseyNumber(1L)).isEqualTo(99);
+            }
+
+            @Test
+            void 진행_중이거나_끝난_경기의_라인업_번호는_그대로다() {
+                선수_3의_등번호를_99로_바꾼다();
+
+                assertThat(lineupJerseyNumber(3L)).isEqualTo(9);
+                assertThat(lineupJerseyNumber(4L)).isEqualTo(9);
+            }
+
+            @Test
+            void 같은_선수의_다른_팀_라인업과_요청에_없는_선수는_그대로다() {
+                선수_3의_등번호를_99로_바꾼다();
+
+                assertThat(lineupJerseyNumber(5L)).isEqualTo(30);
+                assertThat(lineupJerseyNumber(2L)).isEqualTo(11);
+            }
+        }
+
         @Test
         void 존재하지_않는_선수가_포함되면_예외가_발생한다() {
             // given
