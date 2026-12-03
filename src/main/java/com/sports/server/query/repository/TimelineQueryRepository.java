@@ -19,6 +19,11 @@ import org.springframework.data.repository.query.Param;
 
 public interface TimelineQueryRepository extends Repository<Timeline, Long> {
 
+    // 결과가 정해진 경기. 팀이 둘이 아닌 경기는 종료돼도 결과가 없다
+    String DECIDED_RESULTS = "com.sports.server.command.game.domain.GameResult.WIN, "
+            + "com.sports.server.command.game.domain.GameResult.DRAW, "
+            + "com.sports.server.command.game.domain.GameResult.LOSE";
+
     @Query("select t from Timeline t " +
             "join fetch t.game g " +
             "where t.game.id = :gameId " +
@@ -123,32 +128,38 @@ public interface TimelineQueryRepository extends Repository<Timeline, Long> {
     List<PlayerTeamAssistCount> countLeagueAssistsByPlayerAndTeam(@Param("leagueId") Long leagueId,
                                                                   @Param("playerIds") List<Long> playerIds);
 
-    // 팀 기록: 종료된 경기에서 그 팀 라인업으로 기록한 득점(농구는 점수 합). 자책골과 승부차기는 다른 타임라인이라 빠진다
+    // 팀 기록: 종료되어 결과가 정해진 경기에서 그 팀 라인업으로 기록한 득점(농구는 점수 합).
+    // 자책골과 승부차기는 다른 타임라인이라 빠진다
     @Query("SELECT new com.sports.server.query.dto.TeamPlayerStatCount(" +
-            "       cast(fk(sc.gameTeam.team) as long), p.id, p.name, SUM(st.score)) " +
+            "       cast(fk(gt.team) as long), p.id, p.name, SUM(st.score)) " +
             "FROM ScoreTimeline st " +
             "JOIN st.scorer sc " +
+            "JOIN sc.gameTeam gt " +
             "JOIN sc.player p " +
             "JOIN st.game g " +
             "JOIN g.league l " +
-            "WHERE fk(sc.gameTeam.team) IN :teamIds " +
+            "WHERE fk(gt.team) IN :teamIds " +
             "AND g.state = com.sports.server.command.game.domain.GameState.FINISHED " +
+            "AND gt.result IN (" + DECIDED_RESULTS + ") " +
             "AND l.isDeleted = false " +
-            "GROUP BY fk(sc.gameTeam.team), p.id, p.name")
+            "GROUP BY fk(gt.team), p.id, p.name " +
+            "HAVING SUM(st.score) > 0")
     List<TeamPlayerStatCount> countFinishedGoalsByTeamAndPlayer(@Param("teamIds") List<Long> teamIds);
 
-    // 팀 기록: 종료된 경기에서 그 팀 라인업으로 기록한 도움. 득점 1건당 도움 1이다
+    // 팀 기록: 종료되어 결과가 정해진 경기에서 그 팀 라인업으로 기록한 도움. 득점 1건당 도움 1이다
     @Query("SELECT new com.sports.server.query.dto.TeamPlayerStatCount(" +
-            "       cast(fk(ap.gameTeam.team) as long), p.id, p.name, COUNT(st.id)) " +
+            "       cast(fk(gt.team) as long), p.id, p.name, COUNT(st.id)) " +
             "FROM ScoreTimeline st " +
             "JOIN st.assistLineupPlayer ap " +
+            "JOIN ap.gameTeam gt " +
             "JOIN ap.player p " +
             "JOIN st.game g " +
             "JOIN g.league l " +
-            "WHERE fk(ap.gameTeam.team) IN :teamIds " +
+            "WHERE fk(gt.team) IN :teamIds " +
             "AND g.state = com.sports.server.command.game.domain.GameState.FINISHED " +
+            "AND gt.result IN (" + DECIDED_RESULTS + ") " +
             "AND l.isDeleted = false " +
-            "GROUP BY fk(ap.gameTeam.team), p.id, p.name")
+            "GROUP BY fk(gt.team), p.id, p.name")
     List<TeamPlayerStatCount> countFinishedAssistsByTeamAndPlayer(@Param("teamIds") List<Long> teamIds);
 
 }

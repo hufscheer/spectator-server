@@ -318,4 +318,114 @@ class TeamRecordQueryServiceTest extends ServiceTest {
             assertThat(teamB.topScorer().playerName()).isEqualTo("이민수");
         }
     }
+
+    @Nested
+    @DisplayName("결과가 정해지지 않은 경기와 경계 사례에서")
+    class EdgeCases {
+
+        @Test
+        void 결과_없이_끝난_경기의_득점과_도움은_세지_않는다() {
+            // 경기10 은 팀A 혼자라 종료돼도 결과가 없다. 나현 4골, 김민준 도움 4개를 넣는다
+            insertLineup(20L, 19L, 5L);
+            insertLineup(21L, 19L, 6L);
+            for (int minute = 10; minute <= 40; minute += 10) {
+                insertScore(10L, minute, 20L, 21L, 1, 19L, 19L);
+            }
+
+            TeamRecordDetailResponse detail = teamRecordQueryService.getTeamRecordDetail(TEAM_A);
+
+            assertThat(detail.record().gameCount()).isEqualTo(6);
+            assertThat(detail.topScorer()).isEqualTo(new TeamRecordResponse.TopScorer(2L, "가나다", 3));
+            assertThat(detail.topAssister()).isEqualTo(new TeamRecordResponse.TopAssister(3L, "박영희", 3));
+            assertThat(detail.players())
+                    .filteredOn(player -> player.name().equals("나현") || player.name().equals("김민준"))
+                    .allSatisfy(player -> {
+                        assertThat(player.goalCount()).isZero();
+                        assertThat(player.assistCount()).isZero();
+                    });
+        }
+
+        @Test
+        void 결과가_승무패가_아닌_경기는_성적과_득점에서_모두_뺀다() {
+            // 경기1(팀A 2:1 승, 김철수 1골, 박영희 1골)의 결과를 NOT_DETERMINED 로 바꾼다
+            jdbcTemplate.update("UPDATE game_teams SET result = 'NOT_DETERMINED' WHERE id IN (1, 2)");
+
+            TeamRecordDetailResponse detail = teamRecordQueryService.getTeamRecordDetail(TEAM_A);
+
+            assertThat(detail.record())
+                    .isEqualTo(new TeamRecordResponse.Record(5, 2, 2, 1, 2 * 3 + 2, 7, 6, 1));
+            assertThat(detail.games())
+                    .filteredOn(game -> game.gameId().equals(1L))
+                    .extracting(GameRecord::result)
+                    .containsExactly((GameResult) null);
+            assertThat(detail.players())
+                    .filteredOn(player -> player.name().equals("김철수"))
+                    .extracting(TeamRecordDetailResponse.PlayerRecord::goalCount)
+                    .containsExactly(1);
+        }
+
+        @Test
+        void 동점이면_선수_id_가_아니라_이름으로_고른다() {
+            // id 가 가장 큰 가가(8)가 3골로 가나다(2), 박영희(3)와 같아진다. 이름은 가가가 가장 앞이다
+            jdbcTemplate.update("INSERT INTO players (id, name, student_number) VALUES (8, '가가', '202100008')");
+            insertLineup(22L, 7L, 8L);
+            for (int minute = 30; minute <= 50; minute += 10) {
+                insertScore(4L, minute, 22L, null, 1, 7L, 8L);
+            }
+
+            TeamRecordResponse.TopScorer topScorer = teamRecordQueryService.getTeamRecordDetail(TEAM_A).topScorer();
+
+            assertThat(topScorer).isEqualTo(new TeamRecordResponse.TopScorer(8L, "가가", 3));
+        }
+
+        @Test
+        void 삭제된_대회_경기의_도움은_세지_않는다() {
+            // 삭제된 대회의 경기9 에서 김민준이 도움 4개를 기록했다
+            insertLineup(23L, 17L, 6L);
+            for (int minute = 30; minute <= 60; minute += 10) {
+                insertScore(9L, minute, 18L, 23L, 1, 17L, 18L);
+            }
+
+            TeamRecordDetailResponse detail = teamRecordQueryService.getTeamRecordDetail(TEAM_A);
+
+            assertThat(detail.topAssister()).isEqualTo(new TeamRecordResponse.TopAssister(3L, "박영희", 3));
+            assertThat(detail.players())
+                    .filteredOn(player -> player.name().equals("김민준"))
+                    .extracting(TeamRecordDetailResponse.PlayerRecord::assistCount)
+                    .containsExactly(0);
+        }
+
+        @Test
+        void 농구_도움은_득점_건수로_센다() {
+            // 정패스가 최농구의 2점슛을 도왔다
+            jdbcTemplate.update("INSERT INTO players (id, name, student_number) VALUES (9, '정패스', '202100009')");
+            jdbcTemplate.update("INSERT INTO team_players (id, team_id, player_id, jersey_number) VALUES (8, 4, 9, 5)");
+            insertLineup(24L, 20L, 9L);
+            insertScore(11L, 7, 19L, 24L, 2, 20L, 21L);
+
+            TeamRecordDetailResponse detail = teamRecordQueryService.getTeamRecordDetail(TEAM_D);
+
+            assertThat(detail.topScorer()).isEqualTo(new TeamRecordResponse.TopScorer(7L, "최농구", 7));
+            assertThat(detail.topAssister()).isEqualTo(new TeamRecordResponse.TopAssister(9L, "정패스", 1));
+            assertThat(detail.players())
+                    .extracting(TeamRecordDetailResponse.PlayerRecord::name,
+                            TeamRecordDetailResponse.PlayerRecord::goalCount,
+                            TeamRecordDetailResponse.PlayerRecord::assistCount)
+                    .containsExactly(tuple("정패스", 0, 1), tuple("최농구", 7, 0));
+        }
+    }
+
+    private void insertLineup(Long id, Long gameTeamId, Long playerId) {
+        jdbcTemplate.update("INSERT INTO lineup_players (id, game_team_id, player_id, jersey_number, is_captain, "
+                + "state, is_playing, replaced_player_id) VALUES (?, ?, ?, null, FALSE, 'STARTER', TRUE, null)",
+                id, gameTeamId, playerId);
+    }
+
+    private void insertScore(Long gameId, int minute, Long scorerId, Long assistId, int score,
+                             Long gameTeam1Id, Long gameTeam2Id) {
+        jdbcTemplate.update("INSERT INTO timelines (type, game_id, recorded_quarter, recorded_at, scorer_id, "
+                        + "assist_lineup_player_id, score, game_team1_id, snapshot_score1, game_team2_id, snapshot_score2) "
+                        + "VALUES ('SCORE', ?, 'SECOND_HALF', ?, ?, ?, ?, ?, 0, ?, 0)",
+                gameId, minute, scorerId, assistId, score, gameTeam1Id, gameTeam2Id);
+    }
 }

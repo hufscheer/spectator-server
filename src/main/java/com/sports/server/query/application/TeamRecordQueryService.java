@@ -19,8 +19,11 @@ import com.sports.server.query.dto.response.TeamRecordResponse.TopScorer;
 import com.sports.server.query.repository.GameQueryRepository;
 import com.sports.server.query.repository.TeamQueryRepository;
 import com.sports.server.query.repository.TimelineQueryRepository;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -42,6 +45,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class TeamRecordQueryService {
 
     private static final int RECENT_RESULTS_LIMIT = 5;
+    private static final Set<GameResult> DECIDED_RESULTS = EnumSet.of(GameResult.WIN, GameResult.DRAW, GameResult.LOSE);
     private static final int WIN_POINTS = 3;
     private static final int DRAW_POINTS = 1;
 
@@ -86,13 +90,30 @@ public class TeamRecordQueryService {
     private TeamRecordSource loadSource(final List<Long> teamIds) {
         Map<Long, List<TeamGameRow>> rowsByGameId = gameQueryRepository.findTeamGameRowsByTeamIds(teamIds).stream()
                 .collect(Collectors.groupingBy(TeamGameRow::gameId));
+        Map<Long, List<Participation>> participationsByTeamId = toParticipationsByTeamId(rowsByGameId);
         Map<Long, List<TeamPlayerStatCount>> goalsByTeamId = timelineQueryRepository
                 .countFinishedGoalsByTeamAndPlayer(teamIds).stream()
                 .collect(Collectors.groupingBy(TeamPlayerStatCount::teamId));
         Map<Long, List<TeamPlayerStatCount>> assistsByTeamId = timelineQueryRepository
                 .countFinishedAssistsByTeamAndPlayer(teamIds).stream()
                 .collect(Collectors.groupingBy(TeamPlayerStatCount::teamId));
-        return new TeamRecordSource(rowsByGameId, goalsByTeamId, assistsByTeamId);
+        return new TeamRecordSource(participationsByTeamId, goalsByTeamId, assistsByTeamId);
+    }
+
+    // 경기 행을 한 번만 돌며 팀마다 참가 목록을 만든다. 한 경기의 행은 많아야 둘이다
+    private Map<Long, List<Participation>> toParticipationsByTeamId(final Map<Long, List<TeamGameRow>> rowsByGameId) {
+        Map<Long, List<Participation>> participationsByTeamId = new HashMap<>();
+        rowsByGameId.values().forEach(rows -> rows.forEach(own ->
+                participationsByTeamId.computeIfAbsent(own.teamId(), teamId -> new ArrayList<>())
+                        .add(new Participation(own, opponentOf(own, rows)))));
+        return participationsByTeamId;
+    }
+
+    private static TeamGameRow opponentOf(final TeamGameRow own, final List<TeamGameRow> rows) {
+        return rows.stream()
+                .filter(row -> !row.gameTeamId().equals(own.gameTeamId()))
+                .min(Comparator.comparing(TeamGameRow::gameTeamId))
+                .orElse(null);
     }
 
     private TeamRecordResponse toSummary(final Team team, final TeamRecordSource source) {
@@ -215,32 +236,22 @@ public class TeamRecordQueryService {
     }
 
     private record TeamRecordSource(
-            Map<Long, List<TeamGameRow>> rowsByGameId,
+            Map<Long, List<Participation>> participationsByTeamId,
             Map<Long, List<TeamPlayerStatCount>> goalsByTeamId,
             Map<Long, List<TeamPlayerStatCount>> assistsByTeamId
     ) {
 
         List<Participation> participationsOf(final Long teamId) {
-            return rowsByGameId.values().stream()
-                    .flatMap(rows -> rows.stream()
-                            .filter(row -> teamId.equals(row.teamId()))
-                            .map(own -> new Participation(own, opponentOf(own, rows))))
-                    .toList();
-        }
-
-        private static TeamGameRow opponentOf(final TeamGameRow own, final List<TeamGameRow> rows) {
-            return rows.stream()
-                    .filter(row -> !row.gameTeamId().equals(own.gameTeamId()))
-                    .min(Comparator.comparing(TeamGameRow::gameTeamId))
-                    .orElse(null);
+            return participationsByTeamId.getOrDefault(teamId, Collections.emptyList());
         }
     }
 
     private record Participation(TeamGameRow own, TeamGameRow opponent) {
 
-        // 종료되어 결과가 정해진 경기. 팀이 둘이 아닌 경기는 종료돼도 결과가 없어 빠진다
+        // 종료되어 결과(승, 무, 패)가 정해진 경기. 팀이 둘이 아닌 경기는 종료돼도 결과가 없어 빠진다.
+        // 득점과 도움 집계 쿼리(TimelineQueryRepository.DECIDED_RESULTS)와 같은 기준이다
         boolean isDecided() {
-            return own.state() == GameState.FINISHED && own.result() != null;
+            return own.state() == GameState.FINISHED && DECIDED_RESULTS.contains(own.result());
         }
 
         int opponentScore() {

@@ -420,8 +420,8 @@ public class TeamQueryControllerTest extends DocumentationTest {
                                         fieldWithPath("players[].name").type(JsonFieldType.STRING).description("선수 이름"),
                                         fieldWithPath("players[].jerseyNumber").type(JsonFieldType.NUMBER).description("선수 등번호. 없으면 null").optional(),
                                         fieldWithPath("players[].goalCount").type(JsonFieldType.NUMBER)
-                                                .description("그 팀으로 뛴 종료 경기 기준 득점 수. 농구는 득점한 점수의 합"),
-                                        fieldWithPath("players[].assistCount").type(JsonFieldType.NUMBER).description("그 팀으로 뛴 종료 경기 기준 도움 수")
+                                                .description("그 팀으로 뛴, 종료되어 결과가 정해진 경기 기준 득점 수. 농구는 득점한 점수의 합"),
+                                        fieldWithPath("players[].assistCount").type(JsonFieldType.NUMBER).description("그 팀으로 뛴, 종료되어 결과가 정해진 경기 기준 도움 수")
                                 )
                         )
                 ));
@@ -431,11 +431,11 @@ public class TeamQueryControllerTest extends DocumentationTest {
         return new FieldDescriptor[]{
                 fieldWithPath(prefix + "teamId").type(JsonFieldType.NUMBER).description("팀 ID"),
                 fieldWithPath(prefix + "name").type(JsonFieldType.STRING).description("팀 이름"),
-                fieldWithPath(prefix + "logoImageUrl").type(JsonFieldType.STRING).description("팀 로고 이미지 URL"),
+                fieldWithPath(prefix + "logoImageUrl").type(JsonFieldType.STRING).description("팀 로고 이미지 URL. 없으면 null").optional(),
                 fieldWithPath(prefix + "unit").type(JsonFieldType.STRING).description("팀의 소속 단위"),
                 fieldWithPath(prefix + "sportType").type(JsonFieldType.STRING).description("팀의 종목 (SOCCER, BASKETBALL)"),
                 fieldWithPath(prefix + "record").type(JsonFieldType.OBJECT)
-                        .description("전적. 종료되어 결과가 정해진 경기만 집계하고, 대회 구분 없이 합산하며, 삭제된 대회의 경기는 뺀다"),
+                        .description("전적. 종료되어 결과(승, 무, 패)가 정해진 경기만 집계하고, 대회 구분 없이 합산하며, 삭제된 대회의 경기는 뺀다"),
                 fieldWithPath(prefix + "record.gameCount").type(JsonFieldType.NUMBER).description("집계된 경기 수"),
                 fieldWithPath(prefix + "record.winCount").type(JsonFieldType.NUMBER).description("승 수"),
                 fieldWithPath(prefix + "record.drawCount").type(JsonFieldType.NUMBER).description("무 수"),
