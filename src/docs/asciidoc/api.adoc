@@ -518,6 +518,22 @@ operation::team-query-controller-test/팀에_소속된_모든_선수를_조회�
 
 operation::team-query-controller-test/팀이_참가한_모든_경기를_조회한다[snippets='http-request,path-parameters,http-response,response-fields']
 
+=== 팀 기록 목록 조회
+
+팀 탭 미리보기용 전적 목록이다. 종료되어 결과가 정해진 경기만 집계하고, 대회 구분 없이 합산하며, 삭제된 대회의 경기는 뺀다.
+득점과 실점은 정규 점수만 센다(승부차기 제외). 승점은 축구만 계산하고(승 3, 무 1, 패 0) 농구는 null이다.
+recentResults는 종료 경기 최신순 최대 5개다. topScorer와 topAssister도 같은 경기만 세고, 그 팀 라인업으로 뛴 기록이라 과거 소속 선수도 포함하고, 동점이면 이름 가나다순 한 명이며 기록이 없으면 null이다.
+
+operation::team-query-controller-test/팀_기록_목록을_조회한다[snippets='http-request,query-parameters,http-response,response-fields']
+
+=== 팀 기록 상세 조회
+
+팀 기록 목록의 필드에 경기별 기록(games)과 선수별 기록(players)을 더한다.
+games는 그 팀의 전체 경기(예정, 진행 중 포함)를 시작 시각 최신순으로 주고, result는 종료되어 결과가 정해진 경기만 채우고 나머지는 null이다. opponent의 이름과 로고는 상대 팀이 삭제돼도 나온다.
+players는 현재 소속 선수를 등번호 오름차순(없으면 뒤, 같으면 이름순)으로 준다. goalCount와 assistCount는 그 팀으로 뛴, 종료되어 결과가 정해진 경기 기준이고, 농구의 goalCount는 득점한 점수의 합이다.
+
+operation::team-query-controller-test/팀_기록_상세를_조회한다[snippets='http-request,path-parameters,http-response,response-fields']
+
 === 팀별보기 데이터 조회
 
 operation::team-query-controller-test/팀별보기_페이지를_조회한다[snippets='http-request,query-parameters,http-response,response-fields']
