@@ -65,6 +65,10 @@ public class LineupPlayer extends BaseEntity<LineupPlayer> {
         return new LineupPlayer(gameTeam, player, state, jerseyNumber, position, isCaptain);
     }
 
+    public void updateJerseyNumber(Integer jerseyNumber) {
+        this.jerseyNumber = jerseyNumber;
+    }
+
     public void updatePosition(Position position) {
         this.position = position;
     }

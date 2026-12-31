@@ -1,5 +1,8 @@
 package com.sports.server.command.team.application;
 
+import com.sports.server.command.game.domain.GameState;
+import com.sports.server.command.game.domain.LineupPlayer;
+import com.sports.server.command.game.domain.LineupPlayerRepository;
 import com.sports.server.command.member.domain.Member;
 import com.sports.server.command.player.domain.Player;
 import com.sports.server.command.player.domain.PlayerRepository;
@@ -38,6 +41,7 @@ public class TeamService {
 
     private final TeamRepository teamRepository;
     private final TeamPlayerRepository teamPlayerRepository;
+    private final LineupPlayerRepository lineupPlayerRepository;
     private final PlayerRepository playerRepository;
     private final UnitRepository unitRepository;
     private final EntityUtils entityUtils;
@@ -137,6 +141,7 @@ public class TeamService {
         Map<Long, TeamPlayer> existingTeamPlayersMap = buildExistingTeamPlayerMap(team.getId());
 
         updateExistingPlayers(players, requests, existingTeamPlayersMap);
+        syncScheduledLineupJerseyNumbers(team, players, existingTeamPlayersMap);
 
         List<TeamPlayer> newTeamPlayers = createNewTeamPlayers(team, players, requests, existingTeamPlayersMap);
         if (!newTeamPlayers.isEmpty()) {
@@ -166,6 +171,25 @@ public class TeamService {
                     TeamPlayer teamPlayer = existingTeamPlayersMap.get(player.getId());
                     teamPlayer.updateJerseyNumber(playerRequest.jerseyNumber());
                 });
+    }
+
+    /**
+     * 라인업은 등록할 때 팀 등번호를 복사해 둔다. 아직 시작하지 않은 경기만 바뀐 번호를 따라가고,
+     * 진행 중이거나 끝난 경기는 그 경기 때의 번호를 그대로 둔다.
+     */
+    private void syncScheduledLineupJerseyNumbers(Team team, List<Player> players,
+                                                  Map<Long, TeamPlayer> existingTeamPlayersMap) {
+        List<Long> playerIds = players.stream()
+                .map(Player::getId)
+                .filter(existingTeamPlayersMap::containsKey)
+                .toList();
+        if (playerIds.isEmpty()) {
+            return;
+        }
+        List<LineupPlayer> lineupPlayers = lineupPlayerRepository.findAllByTeamAndPlayersInGameState(
+                team.getId(), playerIds, GameState.SCHEDULED);
+        lineupPlayers.forEach(lineupPlayer -> lineupPlayer.updateJerseyNumber(
+                existingTeamPlayersMap.get(lineupPlayer.getPlayer().getId()).getJerseyNumber()));
     }
 
     private List<TeamPlayer> createNewTeamPlayers(Team team, List<Player> players,
