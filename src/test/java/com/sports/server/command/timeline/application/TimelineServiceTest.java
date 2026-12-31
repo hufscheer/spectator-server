@@ -22,6 +22,7 @@ import com.sports.server.command.timeline.exception.TimelineErrorMessage;
 import com.sports.server.common.exception.BadRequestException;
 import com.sports.server.common.application.EntityUtils;
 import com.sports.server.common.exception.CustomException;
+import com.sports.server.common.exception.ExceptionMessages;
 import com.sports.server.common.exception.UnauthorizedException;
 import com.sports.server.query.dto.response.QuarterScoreResponse;
 import com.sports.server.support.ServiceTest;
@@ -137,7 +138,7 @@ class TimelineServiceTest extends ServiceTest {
             // given
             Long team1Id = 1L;
             Long scorerId = 1L;
-            Long assistId = 2L; // 같은 팀1 소속 선수
+            Long assistId = 4L; // 같은 팀1 출전 중인 선수
 
             TimelineRequest.RegisterSoccerScore request = new TimelineRequest.RegisterSoccerScore(team1Id, SportType.SOCCER, SoccerQuarter.SECOND_HALF.name(),
                     scorerId, 3, assistId, null);
@@ -150,6 +151,83 @@ class TimelineServiceTest extends ServiceTest {
 
             assertAll(() -> assertThat(actual.getScorer().getId()).isEqualTo(scorerId),
                     () -> assertThat(actual.getAssistLineupPlayer().getId()).isEqualTo(assistId));
+        }
+
+        @Test
+        void 후보_선수는_득점할_수_없다() {
+            // given: 5번 선수는 CANDIDATE (isPlaying = false)
+            Long team1Id = 1L;
+            Long candidatePlayerId = 5L;
+
+            TimelineRequest.RegisterSoccerScore request = new TimelineRequest.RegisterSoccerScore(team1Id, SportType.SOCCER, SoccerQuarter.SECOND_HALF.name(),
+                    candidatePlayerId, 3, null, null);
+
+            // when & then
+            assertThatThrownBy(() -> timelineService.register(manager, gameId, request))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasMessage(ExceptionMessages.SCORER_NOT_PLAYING);
+        }
+
+        @Test
+        void 교체로_나간_선수는_득점할_수_없다() {
+            // given: game 6 에서 선발 31 이 후보 33 과 교체 아웃됨
+            Long replayGameId = 6L;
+            Long replayGameTeamId = 9L;
+            Long starterId = 31L;
+            Long candidateId = 33L;
+
+            timelineService.register(manager, replayGameId, new TimelineRequest.RegisterReplacement(
+                    replayGameTeamId, SportType.SOCCER, SoccerQuarter.SECOND_HALF.name(),
+                    starterId, candidateId, 20, null));
+
+            TimelineRequest.RegisterSoccerScore request = new TimelineRequest.RegisterSoccerScore(
+                    replayGameTeamId, SportType.SOCCER, SoccerQuarter.SECOND_HALF.name(),
+                    starterId, 21, null, null);
+
+            // when & then
+            assertThatThrownBy(() -> timelineService.register(manager, replayGameId, request))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasMessage(ExceptionMessages.SCORER_NOT_PLAYING);
+        }
+
+        @Test
+        void 교체로_들어온_선수는_득점할_수_있다() {
+            // given: game 6 에서 선발 31 이 후보 33 과 교체됨
+            Long replayGameId = 6L;
+            Long replayGameTeamId = 9L;
+            Long starterId = 31L;
+            Long candidateId = 33L;
+
+            timelineService.register(manager, replayGameId, new TimelineRequest.RegisterReplacement(
+                    replayGameTeamId, SportType.SOCCER, SoccerQuarter.SECOND_HALF.name(),
+                    starterId, candidateId, 20, null));
+
+            TimelineRequest.RegisterSoccerScore request = new TimelineRequest.RegisterSoccerScore(
+                    replayGameTeamId, SportType.SOCCER, SoccerQuarter.SECOND_HALF.name(),
+                    candidateId, 21, null, null);
+
+            // when
+            timelineService.register(manager, replayGameId, request);
+
+            // then
+            ScoreTimeline actual = (ScoreTimeline) timelineFixtureRepository.findAllLatest(replayGameId).get(0);
+            assertThat(actual.getScorer().getId()).isEqualTo(candidateId);
+        }
+
+        @Test
+        void 출전_중이_아닌_선수를_어시스트로_등록하면_예외가_발생한다() {
+            // given: 2번 선수는 isPlaying = false
+            Long team1Id = 1L;
+            Long scorerId = 1L;
+            Long benchAssistId = 2L;
+
+            TimelineRequest.RegisterSoccerScore request = new TimelineRequest.RegisterSoccerScore(team1Id, SportType.SOCCER, SoccerQuarter.SECOND_HALF.name(),
+                    scorerId, 3, benchAssistId, null);
+
+            // when & then
+            assertThatThrownBy(() -> timelineService.register(manager, gameId, request))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasMessage(ExceptionMessages.ASSIST_PLAYER_NOT_PLAYING);
         }
 
         @Test
@@ -246,6 +324,21 @@ class TimelineServiceTest extends ServiceTest {
             // when then
             assertThatThrownBy(() -> timelineService.register(manager, basketballGameId, request))
                     .isInstanceOf(BadRequestException.class);
+        }
+
+        @Test
+        void 출전_중이_아닌_선수는_자책골을_등록할_수_없다() {
+            // given: 5번 선수는 CANDIDATE (isPlaying = false)
+            Long team1Id = 1L;
+            Long candidatePlayerId = 5L;
+
+            TimelineRequest.RegisterSoccerScore request = new TimelineRequest.RegisterSoccerScore(
+                    team1Id, SportType.SOCCER, SoccerQuarter.SECOND_HALF.name(), candidatePlayerId, 3, null, true);
+
+            // when then
+            assertThatThrownBy(() -> timelineService.register(manager, gameId, request))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasMessage(ExceptionMessages.OWN_GOAL_SCORER_NOT_PLAYING);
         }
     }
 
@@ -470,6 +563,22 @@ class TimelineServiceTest extends ServiceTest {
             // then
             ScoreTimeline actual = (ScoreTimeline) timelineFixtureRepository.findAllLatest(basketballGameId).get(0);
             assertThat(actual.getAssistLineupPlayer().getId()).isEqualTo(assistPlayerId);
+        }
+
+        @Test
+        void 농구_후보_선수는_득점할_수_없다() {
+            // given: 21번 선수는 CANDIDATE (isPlaying = false)
+            Long candidatePlayerId = 21L;
+
+            TimelineRequest.RegisterBasketballScore request = new TimelineRequest.RegisterBasketballScore(
+                    teamAId, SportType.BASKETBALL, BasketballQuarter.FIRST_QUARTER.name(),
+                    candidatePlayerId, 10, null, 2
+            );
+
+            // when & then
+            assertThatThrownBy(() -> timelineService.register(manager, basketballGameId, request))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasMessage(ExceptionMessages.SCORER_NOT_PLAYING);
         }
     }
 
@@ -836,10 +945,10 @@ class TimelineServiceTest extends ServiceTest {
 
         @Test
         void 교체로_나간_선수가_이후_기록에_등장하면_교체를_삭제할_수_없다() {
-            // given
+            // given: 교체 아웃된 선수가 벤치에서 경고 카드를 받은 경우
             registerReplacement(starter1Id, candidate1Id);
             Timeline replacement = timelineFixtureRepository.findAllLatest(replayGameId).get(0);
-            registerGoal(starter1Id, null);
+            registerWarningCard(starter1Id);
 
             // when & then
             assertThatThrownBy(() -> timelineService.deleteTimeline(manager, replayGameId, replacement.getId()))

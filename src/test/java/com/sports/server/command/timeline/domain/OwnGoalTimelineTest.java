@@ -60,6 +60,7 @@ class OwnGoalTimelineTest {
             // given
             LineupPlayer scorer = entityBuilder(LineupPlayer.class)
                     .set("gameTeam", team1)
+                    .set("isPlaying", true)
                     .sample();
 
             // when
@@ -79,6 +80,7 @@ class OwnGoalTimelineTest {
             // given
             LineupPlayer scorer = entityBuilder(LineupPlayer.class)
                     .set("gameTeam", team1)
+                    .set("isPlaying", true)
                     .sample();
 
             // when then
@@ -92,11 +94,26 @@ class OwnGoalTimelineTest {
             // given
             LineupPlayer scorer = entityBuilder(LineupPlayer.class)
                     .set("gameTeam", team1)
+                    .set("isPlaying", true)
                     .sample();
 
             // when then
             assertThatThrownBy(() -> OwnGoalTimeline.of(
                     game, SoccerQuarter.FIRST_HALF, 10, scorer, team2, 1
+            )).isInstanceOf(BadRequestException.class);
+        }
+
+        @Test
+        void 출전_중이_아닌_선수는_자책골을_생성할_수_없다() {
+            // given
+            LineupPlayer scorer = entityBuilder(LineupPlayer.class)
+                    .set("gameTeam", team1)
+                    .set("isPlaying", false)
+                    .sample();
+
+            // when then
+            assertThatThrownBy(() -> OwnGoalTimeline.of(
+                    game, SoccerQuarter.FIRST_HALF, 10, scorer, team1, 1
             )).isInstanceOf(BadRequestException.class);
         }
     }
@@ -110,6 +127,7 @@ class OwnGoalTimelineTest {
             // given
             LineupPlayer scorer = entityBuilder(LineupPlayer.class)
                     .set("gameTeam", team1)
+                    .set("isPlaying", true)
                     .sample();
             OwnGoalTimeline timeline = OwnGoalTimeline.of(
                     game, SoccerQuarter.FIRST_HALF, 10, scorer, team1, 1
@@ -137,6 +155,7 @@ class OwnGoalTimelineTest {
             // given
             LineupPlayer scorer = entityBuilder(LineupPlayer.class)
                     .set("gameTeam", team1)
+                    .set("isPlaying", true)
                     .sample();
             OwnGoalTimeline timeline = OwnGoalTimeline.of(
                     game, SoccerQuarter.FIRST_HALF, 10, scorer, team1, 1

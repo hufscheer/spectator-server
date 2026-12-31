@@ -92,7 +92,7 @@ INSERT INTO lineup_players (id, game_team_id, player_id, jersey_number, is_capta
 VALUES (1, 1, 1, 1, TRUE, 'STARTER', TRUE, null),
        (2, 1, 2, 2, FALSE, 'STARTER', FALSE, null),
        (3, 1, 3, 3, FALSE, 'STARTER', FALSE, null),
-       (4, 1, 4, 4, FALSE, 'STARTER', FALSE, null),
+       (4, 1, 4, 4, FALSE, 'STARTER', TRUE, null),
        (5, 1, 5, 5, FALSE, 'CANDIDATE', FALSE, null);
 
 -- 라인업 선수 (1번 경기 - 팀B)
