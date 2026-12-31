@@ -68,9 +68,15 @@ public class ScoreTimeline extends Timeline {
             LineupPlayer assistLineupPlayer,
             int scoreValue
     ) {
+        if (!scorer.isPlaying()) {
+            throw new BadRequestException(ExceptionMessages.SCORER_NOT_PLAYING);
+        }
         if (assistLineupPlayer != null
                 && (!scorer.isSameTeam(assistLineupPlayer) || scorer.getId().equals(assistLineupPlayer.getId()))) {
             throw new BadRequestException(ExceptionMessages.INVALID_ASSIST_PLAYER);
+        }
+        if (assistLineupPlayer != null && !assistLineupPlayer.isPlaying()) {
+            throw new BadRequestException(ExceptionMessages.ASSIST_PLAYER_NOT_PLAYING);
         }
         if (assistLineupPlayer != null
                 && game.getSportType() == SportType.BASKETBALL

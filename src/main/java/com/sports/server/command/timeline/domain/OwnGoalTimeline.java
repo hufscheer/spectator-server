@@ -67,6 +67,9 @@ public class OwnGoalTimeline extends Timeline {
         if (!scorer.isInTeam(requestedTeam)) {
             throw new BadRequestException(ExceptionMessages.INVALID_OWN_GOAL_PLAYER);
         }
+        if (!scorer.isPlaying()) {
+            throw new BadRequestException(ExceptionMessages.OWN_GOAL_SCORER_NOT_PLAYING);
+        }
 
         GameTeam team1 = game.getTeam1();
         GameTeam team2 = game.getTeam2();

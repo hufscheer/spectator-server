@@ -59,7 +59,7 @@ public class TimelineAcceptanceTest extends AcceptanceTest {
     @Test
     void 어시스트와_함께_득점_타임라인을_생성한다() {
         // given
-        long assistPlayerId = 2L; // 팀1 소속 선수
+        long assistPlayerId = 4L; // 팀1 출전 중인 선수
 
         TimelineRequest.RegisterSoccerScore request = new TimelineRequest.RegisterSoccerScore(
                 team1Id, SportType.SOCCER, SoccerQuarter.FIRST_HALF.name(),
@@ -81,6 +81,93 @@ public class TimelineAcceptanceTest extends AcceptanceTest {
 
         // then
         assertThat(response.statusCode()).isEqualTo(HttpStatus.CREATED.value());
+    }
+
+    @Test
+    void 출전_중이_아닌_선수의_득점_요청은_400을_반환한다() {
+        // given: 5번 선수는 CANDIDATE (isPlaying = false)
+        long candidatePlayerId = 5L;
+
+        TimelineRequest.RegisterSoccerScore request = new TimelineRequest.RegisterSoccerScore(
+                team1Id, SportType.SOCCER, SoccerQuarter.FIRST_HALF.name(),
+                candidatePlayerId,
+                3,
+                null,
+                null
+        );
+
+        // when
+        ExtractableResponse<Response> response = RestAssured.given().log().all()
+                .when()
+                .cookie(COOKIE_NAME, mockToken)
+                .contentType(MediaType.APPLICATION_JSON_VALUE)
+                .body(request)
+                .post("/games/{gameId}/timelines/score", gameId)
+                .then().log().all()
+                .extract();
+
+        // then
+        assertThat(response.statusCode()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+        assertThat(response.jsonPath().getString("message"))
+                .isEqualTo(ExceptionMessages.SCORER_NOT_PLAYING);
+    }
+
+    @Test
+    void 출전_중이_아닌_선수를_어시스트로_등록하면_400을_반환한다() {
+        // given: 2번 선수는 isPlaying = false
+        long benchAssistPlayerId = 2L;
+
+        TimelineRequest.RegisterSoccerScore request = new TimelineRequest.RegisterSoccerScore(
+                team1Id, SportType.SOCCER, SoccerQuarter.FIRST_HALF.name(),
+                team1PlayerId,
+                3,
+                benchAssistPlayerId,
+                null
+        );
+
+        // when
+        ExtractableResponse<Response> response = RestAssured.given().log().all()
+                .when()
+                .cookie(COOKIE_NAME, mockToken)
+                .contentType(MediaType.APPLICATION_JSON_VALUE)
+                .body(request)
+                .post("/games/{gameId}/timelines/score", gameId)
+                .then().log().all()
+                .extract();
+
+        // then
+        assertThat(response.statusCode()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+        assertThat(response.jsonPath().getString("message"))
+                .isEqualTo(ExceptionMessages.ASSIST_PLAYER_NOT_PLAYING);
+    }
+
+    @Test
+    void 출전_중이_아닌_선수의_자책골_요청은_400을_반환한다() {
+        // given: 5번 선수는 CANDIDATE (isPlaying = false)
+        long candidatePlayerId = 5L;
+
+        TimelineRequest.RegisterSoccerScore request = new TimelineRequest.RegisterSoccerScore(
+                team1Id, SportType.SOCCER, SoccerQuarter.SECOND_HALF.name(),
+                candidatePlayerId,
+                3,
+                null,
+                true
+        );
+
+        // when
+        ExtractableResponse<Response> response = RestAssured.given().log().all()
+                .when()
+                .cookie(COOKIE_NAME, mockToken)
+                .contentType(MediaType.APPLICATION_JSON_VALUE)
+                .body(request)
+                .post("/games/{gameId}/timelines/score", gameId)
+                .then().log().all()
+                .extract();
+
+        // then
+        assertThat(response.statusCode()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+        assertThat(response.jsonPath().getString("message"))
+                .isEqualTo(ExceptionMessages.OWN_GOAL_SCORER_NOT_PLAYING);
     }
 
     @Test
