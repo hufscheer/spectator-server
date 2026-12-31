@@ -142,15 +142,16 @@ jobs:
             # 공개 레포라 실패해도 앱 로그는 찍지 않는다(서버에서 docker logs 로 본다).
             C=hufscheer-server-dev
             for i in $(seq 1 90); do
-              STATUS=$(docker inspect --format='{{.State.Health.Status}}' "$C" 2>/dev/null) || STATUS=missing
-              RESTARTS=$(docker inspect --format='{{.RestartCount}}' "$C" 2>/dev/null) || RESTARTS=0
-              if [ "$STATUS" = healthy ]; then
-                echo "[deploy] $C healthy after $((i*2))s"
-                exit 0
-              fi
+              INFO=$(docker inspect --format='{{.State.Health.Status}} {{.RestartCount}}' "$C" 2>/dev/null) || INFO="missing 0"
+              STATUS=${INFO%% *}
+              RESTARTS=${INFO##* }
               if [ "$STATUS" = unhealthy ] || [ "$RESTARTS" -gt 0 ]; then
                 echo "[deploy] FAILED: $C status=$STATUS restarts=$RESTARTS"
                 exit 1
+              fi
+              if [ "$STATUS" = healthy ]; then
+                echo "[deploy] $C healthy after $((i*2))s"
+                exit 0
               fi
               sleep 2
             done
