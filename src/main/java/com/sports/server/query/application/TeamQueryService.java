@@ -139,7 +139,7 @@ public class TeamQueryService {
         );
     }
 
-    private List<Team> findTeamsByUnits(final List<String> units, final SportType sportType,
+    List<Team> findTeamsByUnits(final List<String> units, final SportType sportType,
                                          final Long organizationId) {
         List<Unit> targetUnits = resolveUnits(units, organizationId);
         if (targetUnits != null && targetUnits.isEmpty()) {

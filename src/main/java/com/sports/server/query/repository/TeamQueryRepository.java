@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 
 public interface TeamQueryRepository extends Repository<Team, Long> {
@@ -30,4 +31,8 @@ public interface TeamQueryRepository extends Repository<Team, Long> {
 
     @Query("SELECT tp FROM TeamPlayer tp JOIN FETCH tp.player WHERE fk(tp.team) = :teamId")
     List<TeamPlayer> findTeamPlayersByTeamId(@Param("teamId") Long teamId);
+
+    // 삭제된 팀도 이름과 로고를 보여 줘야 하는 곳(지난 경기의 상대 팀)에서 쓴다
+    @Query(value = "SELECT * FROM teams WHERE id IN (:teamIds)", nativeQuery = true)
+    List<Team> findAllByIdsIncludingDeleted(@Param("teamIds") Collection<Long> teamIds);
 }

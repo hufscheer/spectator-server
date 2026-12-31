@@ -194,6 +194,9 @@ public class DocumentationTest {
     protected OrganizationQueryService organizationQueryService;
 
     @MockitoBean
+    protected TeamRecordQueryService teamRecordQueryService;
+
+    @MockitoBean
     protected S3Service s3Service;
 
     @MockitoBean

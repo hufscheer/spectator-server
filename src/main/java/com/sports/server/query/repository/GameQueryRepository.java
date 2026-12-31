@@ -5,6 +5,7 @@ import com.sports.server.command.game.exception.GameErrorMessages;
 import com.sports.server.command.league.domain.League;
 import com.sports.server.common.exception.NotFoundException;
 import com.sports.server.query.dto.GameTeamGameInfoDto;
+import com.sports.server.query.dto.TeamGameRow;
 
 import java.util.List;
 import java.util.Optional;
@@ -98,4 +99,16 @@ public interface GameQueryRepository extends Repository<Game, Long> {
 
     @Query("SELECT g FROM Game g JOIN FETCH g.league WHERE g.id IN :gameIds")
     List<Game> findAllByIdsWithLeague(@Param("gameIds") List<Long> gameIds);
+
+    // 팀 기록: 팀이 참가한 경기의 양 팀 행을 모두 준다. 삭제된 대회의 경기는 뺀다.
+    // 상대 팀이 삭제됐어도 행이 빠지지 않게 팀은 fk() 로만 읽는다
+    @Query("SELECT new com.sports.server.query.dto.TeamGameRow(" +
+            "       g.id, g.name, g.startTime, g.state, l.id, l.name, " +
+            "       gt.id, cast(fk(gt.team) as long), gt.score, gt.pkScore, gt.result) " +
+            "FROM GameTeam gt " +
+            "JOIN gt.game g " +
+            "JOIN g.league l " +
+            "WHERE l.isDeleted = false " +
+            "AND g.id IN (SELECT gt2.game.id FROM GameTeam gt2 WHERE fk(gt2.team) IN :teamIds)")
+    List<TeamGameRow> findTeamGameRowsByTeamIds(@Param("teamIds") List<Long> teamIds);
 }

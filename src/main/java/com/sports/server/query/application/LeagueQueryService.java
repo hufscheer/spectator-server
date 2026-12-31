@@ -16,6 +16,7 @@ import com.sports.server.common.exception.NotFoundException;
 import com.sports.server.common.util.StudentNumber;
 
 import com.sports.server.command.team.domain.PlayerGoalCountWithRank;
+import com.sports.server.query.dto.PlayerAssistCountWithRank;
 import com.sports.server.query.dto.request.LeagueQueryRequestDto;
 import com.sports.server.query.dto.response.*;
 import com.sports.server.query.dto.response.LeagueCheerTalkCountResponse;
@@ -222,9 +223,30 @@ public class LeagueQueryService {
         entityUtils.getEntity(leagueId, League.class);
         LeagueStatistics statistics = leagueStatisticsQueryRepository.findByLeagueId(leagueId).orElseThrow(() -> new NotFoundException("리그 통계 데이터가 아직 업데이트되지 않았습니다."));
 
-        Map<Long, LeagueTeam> leagueTeamsInfo = leagueTeamQueryRepository.findByLeagueId(leagueId).stream().collect(Collectors.toMap(lt -> lt.getTeam().getId(), lt -> lt));
+        List<LeagueTeam> leagueTeams = leagueTeamQueryRepository.findByLeagueId(leagueId);
+        Map<Long, LeagueTeam> leagueTeamsInfo = leagueTeams.stream().collect(Collectors.toMap(lt -> lt.getTeam().getId(), lt -> lt));
+        Map<Long, LeagueTeam> leagueTeamById = leagueTeams.stream().collect(Collectors.toMap(LeagueTeam::getId, lt -> lt));
 
-        return LeagueStatisticsResponse.builder().firstWinnerTeam(createLeagueTeamResponseForWinner(statistics.getFirstWinnerTeam(), leagueTeamsInfo)).secondWinnerTeam(createLeagueTeamResponseForWinner(statistics.getSecondWinnerTeam(), leagueTeamsInfo)).mostCheeredTeam(LeagueTeamResponse.ofWithCheerCount(findLeagueTeamFor(statistics.getMostCheeredTeam(), leagueTeamsInfo))).mostCheerTalksTeam(LeagueTeamResponse.ofWithTotalTalkCount(findLeagueTeamFor(statistics.getMostCheerTalksTeam(), leagueTeamsInfo))).build();
+        // 응원 순위는 저장된 합계로 조회 시점에 계산한다(삭제된 팀 제외). 1위 팀 필드도 같은 순위에서 만든다
+        List<LeagueTeamTally> tallies = leagueTeamQueryRepository.findTalliesByLeagueId(leagueId);
+        List<LeagueTeamRanking.Ranked> cheerRanked = LeagueTeamRanking.rank(tallies, LeagueTeamTally::cheerCount);
+        List<LeagueTeamRanking.Ranked> talkRanked = LeagueTeamRanking.rank(tallies, LeagueTeamTally::talkCount);
+
+        return LeagueStatisticsResponse.builder()
+                .firstWinnerTeam(createLeagueTeamResponseForWinner(statistics.getFirstWinnerTeam(), leagueTeamsInfo))
+                .secondWinnerTeam(createLeagueTeamResponseForWinner(statistics.getSecondWinnerTeam(), leagueTeamsInfo))
+                .mostCheeredTeam(LeagueTeamResponse.ofWithCheerCount(firstLeagueTeam(cheerRanked, leagueTeamById)))
+                .mostCheerTalksTeam(LeagueTeamResponse.ofWithTotalTalkCount(firstLeagueTeam(talkRanked, leagueTeamById)))
+                .cheerRanking(cheerRanked.stream().map(LeagueTeamRankingResponse::ofCheerCount).toList())
+                .cheerTalksRanking(talkRanked.stream().map(LeagueTeamRankingResponse::ofCheerTalksCount).toList())
+                .build();
+    }
+
+    private LeagueTeam firstLeagueTeam(List<LeagueTeamRanking.Ranked> ranked, Map<Long, LeagueTeam> leagueTeamById) {
+        return ranked.stream()
+                .findFirst()
+                .map(first -> leagueTeamById.get(first.tally().leagueTeamId()))
+                .orElse(null);
     }
 
     private LeagueTeamResponse createLeagueTeamResponseForWinner(Team team, Map<Long, LeagueTeam> leagueTeamsInfo) {
@@ -247,6 +269,9 @@ public class LeagueQueryService {
     }
 
     public List<TopScorerResponse> findTop20ScorersByLeagueId(Long leagueId) {
+        if (isLeagueNotAlive(leagueId)) {
+            return Collections.emptyList();
+        }
         List<LeagueTopScorer> topScorers = leagueTopScorerRepository.findByLeagueId(leagueId);
         List<Long> teamIds = topScorers.stream()
                 .map(LeagueTopScorer::getTeamId)
@@ -260,6 +285,28 @@ public class LeagueQueryService {
         return topScorers.stream()
                 .map(topScorer -> TopScorerResponse.of(topScorer, teamById.get(topScorer.getTeamId())))
                 .toList();
+    }
+
+    public List<TopAssistResponse> findTop20AssistsByLeagueId(Long leagueId) {
+        if (isLeagueNotAlive(leagueId)) {
+            return Collections.emptyList();
+        }
+        List<PlayerAssistCountWithRank> topAssists = playerInfoProvider.getLeagueTopAssists(leagueId, 20);
+        List<Long> playerIds = topAssists.stream().map(PlayerAssistCountWithRank::playerId).toList();
+        Map<Long, Long> teamIdByPlayerId = playerInfoProvider.getLeagueAssistTeamIds(leagueId, playerIds);
+        // 삭제된 팀은 찾아지지 않아 팀 정보가 비어 나간다
+        Map<Long, Team> teamById = teamRepository.findAllById(teamIdByPlayerId.values().stream().distinct().toList())
+                .stream()
+                .collect(toMap(Team::getId, Function.identity()));
+
+        return topAssists.stream()
+                .map(assist -> TopAssistResponse.of(assist, teamById.get(teamIdByPlayerId.get(assist.playerId()))))
+                .toList();
+    }
+
+    // 삭제된 대회는 @SQLRestriction 으로 조회되지 않는다
+    private boolean isLeagueNotAlive(Long leagueId) {
+        return leagueQueryRepository.findById(leagueId).isEmpty();
     }
 
     public List<TopScorerResponse> findTopScorersByYear(Integer year, Long organizationId, SportType sportType, Integer limit) {

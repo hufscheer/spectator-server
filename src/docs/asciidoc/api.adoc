@@ -284,6 +284,11 @@ operation::league-query-controller-test/리그의_활성_응원톡_수를_조회
 
 === 리그 통계 조회
 
+우승팀과 준우승팀은 결승이 끝난 뒤에만 채워진다(결승 종료를 취소하면 비워진다).
+`cheerRanking`(응원왕)과 `cheerTalksRanking`(댓글왕)은 대회 안 어느 경기든 종료되거나 종료가 취소될 때마다 다시 센다.
+종료된 경기만 세고, 3위까지 공동 순위(1,1,3 방식)로 내며 3위가 동률이면 모두 포함한다. 0인 팀은 제외한다.
+`mostCheeredTeam`, `mostCheerTalksTeam` 은 각 순위의 첫 번째 팀이다(순위가 비면 null).
+
 operation::league-query-controller-test/리그_통계를_조회한다[snippets='http-request,path-parameters,http-response,response-fields']
 
 === 리그 득점왕 조회
@@ -292,6 +297,13 @@ operation::league-query-controller-test/리그_통계를_조회한다[snippets='
 `teamId`, `teamName`, `logoImageUrl` 은 그 선수가 대회에서 가장 많이 득점한 팀이다(같으면 마지막으로 득점한 팀). 팀이 삭제됐으면 null 이다.
 
 operation::league-query-controller-test/리그_득점왕을_조회한다[snippets='http-request,path-parameters,http-response,response-fields']
+
+=== 리그 도움왕 조회
+
+종료된 경기의 득점에 기록된 도움만 센다(진행 중인 경기 제외). 득점 1건당 도움 1이고, 축구와 농구 모두 센다. 상위 20명이고, 동점은 같은 순위이며 이름순이다.
+`teamId`, `teamName`, `logoImageUrl` 은 그 선수가 대회에서 가장 많이 도움한 팀이다(같으면 마지막으로 도움한 팀). 팀이 삭제됐으면 null 이다.
+
+operation::league-query-controller-test/리그_도움왕을_조회한다[snippets='http-request,path-parameters,http-response,response-fields']
 
 === 연도별 득점왕 조회
 
@@ -505,6 +517,22 @@ operation::team-query-controller-test/팀에_소속된_모든_선수를_조회�
 === 팀이 참가한 모든 경기 조회
 
 operation::team-query-controller-test/팀이_참가한_모든_경기를_조회한다[snippets='http-request,path-parameters,http-response,response-fields']
+
+=== 팀 기록 목록 조회
+
+팀 탭 미리보기용 전적 목록이다. 종료되어 결과가 정해진 경기만 집계하고, 대회 구분 없이 합산하며, 삭제된 대회의 경기는 뺀다.
+득점과 실점은 정규 점수만 센다(승부차기 제외). 승점은 축구만 계산하고(승 3, 무 1, 패 0) 농구는 null이다.
+recentResults는 종료 경기 최신순 최대 5개다. topScorer와 topAssister도 같은 경기만 세고, 그 팀 라인업으로 뛴 기록이라 과거 소속 선수도 포함하고, 동점이면 이름 가나다순 한 명이며 기록이 없으면 null이다.
+
+operation::team-query-controller-test/팀_기록_목록을_조회한다[snippets='http-request,query-parameters,http-response,response-fields']
+
+=== 팀 기록 상세 조회
+
+팀 기록 목록의 필드에 경기별 기록(games)과 선수별 기록(players)을 더한다.
+games는 그 팀의 전체 경기(예정, 진행 중 포함)를 시작 시각 최신순으로 주고, result는 종료되어 결과가 정해진 경기만 채우고 나머지는 null이다. opponent의 이름과 로고는 상대 팀이 삭제돼도 나온다.
+players는 현재 소속 선수를 등번호 오름차순(없으면 뒤, 같으면 이름순)으로 준다. goalCount와 assistCount는 그 팀으로 뛴, 종료되어 결과가 정해진 경기 기준이고, 농구의 goalCount는 득점한 점수의 합이다.
+
+operation::team-query-controller-test/팀_기록_상세를_조회한다[snippets='http-request,path-parameters,http-response,response-fields']
 
 === 팀별보기 데이터 조회
 
