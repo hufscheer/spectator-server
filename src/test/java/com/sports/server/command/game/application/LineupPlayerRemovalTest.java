@@ -76,10 +76,10 @@ class LineupPlayerRemovalTest extends ServiceTest {
     @Test
     void 어시스트만_한_선수도_뺄_수_없다() {
         // given: 어시스트는 교체 삭제 판정에서만 제외되는 것이고, 참조는 그대로 남는다
-        registerGoal(STARTER_1, CANDIDATE_1);
+        registerGoal(STARTER_1, STARTER_2);
 
         // when & then
-        assertThatThrownBy(() -> lineupPlayerService.removePlayerFromLineup(GAME_TEAM_ID, CANDIDATE_1, manager))
+        assertThatThrownBy(() -> lineupPlayerService.removePlayerFromLineup(GAME_TEAM_ID, STARTER_2, manager))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage(GameErrorMessages.LINEUP_PLAYER_HAS_RECORDS);
     }

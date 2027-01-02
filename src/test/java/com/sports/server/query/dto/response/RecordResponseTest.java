@@ -77,6 +77,7 @@ class RecordResponseTest {
             LineupPlayer scorer = entityBuilder(LineupPlayer.class)
                     .set("gameTeam", team1)
                     .set("player", player)
+                    .set("isPlaying", true)
                     .sample();
             OwnGoalTimeline timeline = OwnGoalTimeline.of(
                     game, SoccerQuarter.FIRST_HALF, 10, scorer, team1, 1
@@ -109,6 +110,7 @@ class RecordResponseTest {
             LineupPlayer scorer = entityBuilder(LineupPlayer.class)
                     .set("gameTeam", team2)
                     .set("player", player)
+                    .set("isPlaying", true)
                     .sample();
             OwnGoalTimeline timeline = OwnGoalTimeline.of(
                     game, SoccerQuarter.FIRST_HALF, 10, scorer, team2, 1
